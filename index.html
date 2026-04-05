@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Kana Master - Memorize Japanese</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;700&display=swap');
+        
+        :root {
+            --primary: #6366f1;
+            --bg: #f8fafc;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', 'Noto Sans JP', sans-serif;
+            background-color: #f1f5f9;
+            color: #1e293b;
+            display: flex;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+
+        .phone-container {
+            width: 100%;
+            max-width: 430px;
+            background-color: var(--bg);
+            min-height: 100vh;
+            box-shadow: 0 0 50px rgba(0,0,0,0.05);
+            position: relative;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .glass {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid rgba(0,0,0,0.05);
+        }
+
+        #write-canvas {
+            touch-action: none;
+            background: #ffffff;
+            border: 2px solid #e2e8f0;
+            border-radius: 1.5rem;
+            width: 100%;
+            aspect-ratio: 1/1;
+        }
+
+        .char-card {
+            transition: all 0.1s ease;
+            aspect-ratio: 1/1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 12px;
+            background: white;
+            border: 1px solid #e2e8f0;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .char-selected {
+            background: var(--primary) !important;
+            color: white !important;
+            border-color: var(--primary) !important;
+            transform: scale(0.92);
+        }
+
+        .tier-beginner { border-left: 4px solid #60a5fa; }
+        .tier-advanced { border-left: 4px solid #a855f7; }
+        .tier-elite { border-left: 4px solid #f59e0b; }
+
+        .progress-mini {
+            height: 4px;
+            background: #e2e8f0;
+            border-radius: 2px;
+            overflow: hidden;
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        .btn-active {
+            background-color: white;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            color: var(--primary);
+        }
+
+        .quick-btn {
+            transition: all 0.2s;
+            border: 1px solid #e2e8f0;
+            white-space: nowrap;
+        }
+        .quick-btn.active {
+            background: #1e293b;
+            color: white;
+            border-color: #1e293b;
+        }
+
+        @keyframes pulse-gold {
+            0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(245, 158, 11, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+        }
+        .elite-glow { animation: pulse-gold 2s infinite; }
+    </style>
+</head>
+<body>
+
+    <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 bg-slate-800 text-white px-4 py-2 rounded-full text-xs font-bold z-[100] opacity-0 transition-opacity pointer-events-none"></div>
+
+    <div class="phone-container">
+        <!-- Header -->
+        <nav class="glass sticky top-0 z-50 px-5 py-4 flex justify-between items-center">
+            <div class="flex items-center gap-2">
+                <div class="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center text-white font-bold text-sm">か</div>
+                <h1 class="text-lg font-bold">Kana Master</h1>
+            </div>
+            <div id="streak-display" class="text-xs font-bold text-orange-600 bg-orange-50 px-3 py-1.5 rounded-full border border-orange-100">🔥 0</div>
+        </nav>
+
+        <!-- Quiz Progress Bar -->
+        <div id="quiz-progress-wrap" class="hidden h-1 bg-slate-100 w-full sticky top-[65px] z-50">
+            <div id="quiz-progress-bar" class="h-full bg-indigo-500 transition-all duration-500 w-0"></div>
+        </div>
+
+        <main id="app-container" class="flex-grow p-5 overflow-y-auto no-scrollbar pb-24">
+            
+            <!-- VIEW: STUDY -->
+            <div id="view-study" class="space-y-6">
+                <div class="flex bg-slate-100 p-1 rounded-xl">
+                    <button id="btn-hira" onclick="setSystem('hira')" class="flex-1 py-2 rounded-lg font-bold text-sm transition-all btn-active">Hiragana</button>
+                    <button id="btn-kata" onclick="setSystem('kata')" class="flex-1 py-2 rounded-lg font-bold text-sm transition-all text-slate-500">Katakana</button>
+                </div>
+
+                <!-- Row Multi-Select -->
+                <div class="space-y-3">
+                    <div class="flex justify-between items-end">
+                        <h2 class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Select Rows</h2>
+                        <button onclick="selectAll(true)" class="text-[10px] font-bold text-indigo-600 uppercase">Select All</button>
+                    </div>
+                    <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1" id="row-select-container"></div>
+                </div>
+
+                <div id="organized-rows" class="space-y-2 bg-white p-4 rounded-2xl border border-slate-100 shadow-sm"></div>
+
+                <div class="grid grid-cols-1 gap-3">
+                    <button onclick="startQuiz('choice')" class="w-full flex items-center p-4 bg-white rounded-2xl border border-slate-100 shadow-sm active:scale-95 transition-all">
+                        <div class="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center text-blue-600 mr-4 font-bold">A</div>
+                        <div class="text-left font-bold text-sm">Multiple Choice</div>
+                    </button>
+                    <button onclick="startQuiz('type')" class="w-full flex items-center p-4 bg-white rounded-2xl border border-slate-100 shadow-sm active:scale-95 transition-all">
+                        <div class="w-10 h-10 bg-indigo-50 rounded-xl flex items-center justify-center text-indigo-600 mr-4 font-bold">⌨️</div>
+                        <div class="text-left font-bold text-sm">Typing Test</div>
+                    </button>
+                    <button onclick="startQuiz('write')" class="w-full flex items-center p-4 bg-white rounded-2xl border border-slate-100 shadow-sm active:scale-95 transition-all">
+                        <div class="w-10 h-10 bg-emerald-50 rounded-xl flex items-center justify-center text-emerald-600 mr-4 font-bold">✏️</div>
+                        <div class="text-left font-bold text-sm">Writing Practice</div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- VIEW: QUIZ -->
+            <div id="view-quiz" class="hidden space-y-8 py-6">
+                <div class="text-center">
+                    <div id="q-prompt" class="text-9xl font-bold text-slate-800 mb-2">あ</div>
+                    <div id="q-sub" class="text-xs font-black text-slate-400 uppercase tracking-widest mb-6">Identify</div>
+                </div>
+
+                <div id="ui-choice" class="grid grid-cols-2 gap-3 hidden"></div>
+
+                <div id="ui-type" class="hidden space-y-4">
+                    <input type="text" id="type-input" placeholder="Type romaji..." class="w-full text-center text-3xl font-bold p-6 bg-slate-50 rounded-2xl border-2 border-transparent focus:border-indigo-500 outline-none">
+                    <button onclick="submitType()" class="w-full py-4 bg-slate-900 text-white rounded-2xl font-bold">Check</button>
+                </div>
+
+                <div id="ui-write" class="hidden space-y-4">
+                    <canvas id="write-canvas"></canvas>
+                    <div class="flex gap-3">
+                        <button onclick="clearCanvas()" class="flex-1 py-4 bg-slate-100 rounded-2xl font-bold text-slate-500">Clear</button>
+                        <button onclick="showWriteVerification()" class="flex-[2] py-4 bg-indigo-600 text-white rounded-2xl font-bold shadow-lg">Done</button>
+                    </div>
+                </div>
+
+                <div id="ui-write-verify" class="hidden space-y-8">
+                    <div class="bg-white rounded-3xl p-6 border border-slate-100 shadow-xl space-y-6">
+                        <div class="flex justify-around items-center">
+                            <canvas id="preview-canvas-copy" class="w-24 h-24 border rounded-xl bg-slate-50"></canvas>
+                            <div class="text-3xl text-slate-200">→</div>
+                            <div id="write-answer-char" class="w-24 h-24 flex items-center justify-center text-6xl text-indigo-600 font-bold bg-indigo-50 rounded-xl">あ</div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <button onclick="submitManualResult(false)" class="p-5 bg-rose-50 text-rose-600 rounded-2xl font-bold border border-rose-100">Mistake</button>
+                            <button onclick="submitManualResult(true)" class="p-5 bg-emerald-50 text-emerald-600 rounded-2xl font-bold border border-emerald-100">Correct</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="ui-feedback" class="hidden space-y-6">
+                    <div id="feedback-msg" class="text-center py-6 rounded-2xl font-bold text-xl"></div>
+                    <div id="reveal-container" class="hidden">
+                        <div class="text-center bg-indigo-50 p-4 rounded-xl">
+                            <div class="text-[10px] font-bold text-indigo-400 uppercase mb-1">Answer</div>
+                            <div id="answer-val" class="text-3xl font-black text-indigo-600"></div>
+                        </div>
+                    </div>
+                    <button id="btn-continue" onclick="nextQuestion()" class="w-full py-5 bg-slate-900 text-white rounded-2xl font-bold text-lg">Continue</button>
+                </div>
+            </div>
+
+            <!-- VIEW: RESULTS -->
+            <div id="view-results" class="hidden text-center space-y-8 py-10">
+                <h2 class="text-5xl font-black text-slate-800" id="res-score">0%</h2>
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="bg-white p-4 rounded-2xl border border-slate-100"><div class="text-[10px] font-bold text-emerald-500">CORRECT</div><div id="res-correct" class="text-2xl font-bold">0</div></div>
+                    <div class="bg-white p-4 rounded-2xl border border-slate-100"><div class="text-[10px] font-bold text-rose-500">WRONG</div><div id="res-wrong" class="text-2xl font-bold">0</div></div>
+                </div>
+                <div class="space-y-3">
+                    <button id="btn-retry-wrong" onclick="retryMistakes()" class="w-full py-4 bg-orange-500 text-white rounded-2xl font-bold hidden">Retry Mistakes</button>
+                    <button onclick="retryAll()" class="w-full py-4 bg-indigo-600 text-white rounded-2xl font-bold">Retry Full Set</button>
+                    <button onclick="changeView('study')" class="w-full py-4 bg-slate-100 text-slate-600 rounded-2xl font-bold">Back Home</button>
+                </div>
+            </div>
+
+            <!-- VIEW: BADGES -->
+            <div id="view-badges" class="hidden space-y-6">
+                <!-- Status Tabs -->
+                <div class="flex bg-slate-100 p-1 rounded-xl">
+                    <button id="badge-tab-achieved" onclick="setBadgeTab('achieved')" class="flex-1 py-2 rounded-lg font-bold text-xs transition-all btn-active">Achieved</button>
+                    <button id="badge-tab-locked" onclick="setBadgeTab('locked')" class="flex-1 py-2 rounded-lg font-bold text-xs transition-all text-slate-500">Locked</button>
+                </div>
+
+                <!-- Filters -->
+                <div class="space-y-3">
+                    <h2 class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Filter by Tier</h2>
+                    <div class="flex gap-2 overflow-x-auto no-scrollbar">
+                        <button onclick="setBadgeFilter('tier', 'all')" id="bf-tier-all" class="quick-btn active px-4 py-2 bg-white rounded-full text-[10px] font-bold shadow-sm">All</button>
+                        <button onclick="setBadgeFilter('tier', 'beginner')" id="bf-tier-beginner" class="quick-btn px-4 py-2 bg-white rounded-full text-[10px] font-bold shadow-sm">Beginner</button>
+                        <button onclick="setBadgeFilter('tier', 'advanced')" id="bf-tier-advanced" class="quick-btn px-4 py-2 bg-white rounded-full text-[10px] font-bold shadow-sm">Advanced</button>
+                        <button onclick="setBadgeFilter('tier', 'elite')" id="bf-tier-elite" class="quick-btn px-4 py-2 bg-white rounded-full text-[10px] font-bold shadow-sm">Elite</button>
+                    </div>
+                    <h2 class="text-[10px] font-black text-slate-400 uppercase tracking-widest pt-2">Filter by Category</h2>
+                    <div class="flex gap-2 overflow-x-auto no-scrollbar">
+                        <button onclick="setBadgeFilter('cat', 'all')" id="bf-cat-all" class="quick-btn active px-4 py-2 bg-white rounded-full text-[10px] font-bold shadow-sm">All</button>
+                        <button onclick="setBadgeFilter('cat', 'streak')" id="bf-cat-streak" class="quick-btn px-4 py-2 bg-white rounded-full text-[10px] font-bold shadow-sm">Streak</button>
+                        <button onclick="setBadgeFilter('cat', 'accuracy')" id="bf-cat-accuracy" class="quick-btn px-4 py-2 bg-white rounded-full text-[10px] font-bold shadow-sm">Accuracy</button>
+                        <button onclick="setBadgeFilter('cat', 'writing')" id="bf-cat-writing" class="quick-btn px-4 py-2 bg-white rounded-full text-[10px] font-bold shadow-sm">Writing</button>
+                        <button onclick="setBadgeFilter('cat', 'mastery')" id="bf-cat-mastery" class="quick-btn px-4 py-2 bg-white rounded-full text-[10px] font-bold shadow-sm">Mastery</button>
+                    </div>
+                </div>
+
+                <div id="badge-list" class="space-y-3 pb-24"></div>
+            </div>
+
+        </main>
+
+        <!-- Bottom Nav -->
+        <div class="glass fixed bottom-0 left-0 right-0 max-w-[430px] mx-auto grid grid-cols-2 p-2 gap-2 z-50">
+            <button onclick="changeView('study')" id="nav-study" class="flex flex-col items-center py-3 rounded-xl">
+                <span class="text-xs font-bold">Study</span>
+            </button>
+            <button onclick="changeView('badges')" id="nav-badges" class="flex flex-col items-center py-3 rounded-xl">
+                <span class="text-xs font-bold">Progress</span>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const KANA_DATA = {
+            'A': { hira: [['あ','a'],['い','i'],['う','u'],['え','e'],['お','o']], kata: [['ア','a'],['イ','i'],['ウ','u'],['エ','e'],['オ','o']] },
+            'K': { hira: [['か','ka'],['き','ki'],['く','ku'],['け','ke'],['こ','ko']], kata: [['カ','ka'],['キ','ki'],['ク','ku'],['ケ','ke'],['コ','ko']] },
+            'S': { hira: [['さ','sa'],['し','shi'],['す','su'],['せ','se'],['そ','so']], kata: [['サ','sa'],['シ','shi'],['ス','su'],['セ','se'],['ソ','so']] },
+            'T': { hira: [['た','ta'],['ち','chi'],['つ','tsu'],['て','te'],['と','to']], kata: [['タ','ta'],['チ','chi'],['ツ','tsu'],['テ','te'],['ト','to']] },
+            'N': { hira: [['な','na'],['に','ni'],['ぬ','nu'],['ね','ne'],['の','no']], kata: [['ナ','na'],['ニ','ni'],['ヌ','nu'],['ネ','ne'],['ノ','no']] },
+            'H': { hira: [['は','ha'],['ひ','hi'],['ふ','fu'],['へ','he'],['ほ','ho']], kata: [['ハ','ha'],['ヒ','hi'],['フ','fu'],['ヘ','he'],['ほ','ho']] },
+            'M': { hira: [['ま','ma'],['み','mi'],['む','mu'],['め','me'],['も','mo']], kata: [['マ','ma'],['ミ','mi'],['ム','mu'],['メ','me'],['モ','mo']] },
+            'Y': { hira: [['や','ya'], null, ['ゆ','yu'], null, ['よ','yo']], kata: [['ヤ','ya'], null, ['ユ','yu'], null, ['ヨ','yo']] },
+            'R': { hira: [['ら','ra'],['り','ri'],['る','ru'],['れ','re'],['ろ','ro']], kata: [['ラ','ra'],['リ','ri'],['ル','ru'],['レ','re'],['ロ','ro']] },
+            'W': { hira: [['わ','wa'], null, null, null, ['を','wo']], kata: [['ワ','wa'], null, null, null, ['ヲ','wo']] },
+            'n': { hira: [['ん','n'], null, null, null, null], kata: [['ン','n'], null, null, null, null] }
+        };
+
+        const BADGE_DEFS = [
+            // BEGINNER
+            { id: 'b_st10', tier: 'beginner', cat: 'streak', name: 'Starter Spark', desc: '10 answer streak', target: 10 },
+            { id: 'b_h100', tier: 'beginner', cat: 'accuracy', name: 'Hira Fan', desc: '100 correct Hiragana', target: 100 },
+            { id: 'b_k100', tier: 'beginner', cat: 'accuracy', name: 'Kata Fan', desc: '100 correct Katakana', target: 100 },
+            { id: 'b_w10', tier: 'beginner', cat: 'writing', name: 'Inkwell', desc: '10 correct drawings', target: 10 },
+            
+            // ADVANCED (MASTERY)
+            ...Object.keys(KANA_DATA).map(r => ({
+                id: `a_h_row_${r}`, tier: 'advanced', cat: 'mastery', name: `Hira ${r}-Row`, desc: `Master Hiragana ${r}-Row (100% Correct)`, target: 1
+            })),
+            ...Object.keys(KANA_DATA).map(r => ({
+                id: `a_k_row_${r}`, tier: 'advanced', cat: 'mastery', name: `Kata ${r}-Row`, desc: `Master Katakana ${r}-Row (100% Correct)`, target: 1
+            })),
+            { id: 'a_w100', tier: 'advanced', cat: 'writing', name: 'Calligrapher', desc: '100 correct drawings', target: 100 },
+            { id: 'a_st50', tier: 'advanced', cat: 'streak', name: 'Consistent', desc: '50 answer streak', target: 50 },
+
+            // ELITE
+            { id: 'e_st300', tier: 'elite', cat: 'streak', name: 'Immortal', desc: '300 answer streak', target: 300 },
+            { id: 'e_h_all', tier: 'elite', cat: 'mastery', name: 'Hiragana God', desc: 'Complete ALL Hira perfectly', target: 1 },
+            { id: 'e_k_all', tier: 'elite', cat: 'mastery', name: 'Katakana God', desc: 'Complete ALL Kata perfectly', target: 1 }
+        ];
+
+        let stats = JSON.parse(localStorage.getItem('kana_master_v6')) || {
+            totalHira: 0, totalKata: 0, currentStreak: 0, maxStreak: 0, totalWritten: 0,
+            unlockedBadges: [], rowMastery: {} 
+        };
+
+        let currentSystem = 'hira';
+        let selectedIndices = new Set();
+        let lastQuizItems = [];
+        let quizState = { type: null, items: [], index: 0, correct: [], wrong: [], rowsTested: new Set() };
+        let currentView = 'study';
+        let currentBadgeTab = 'achieved';
+        let currentTierFilter = 'all';
+        let currentCatFilter = 'all';
+        let autoNextTimeout = null;
+        let canvas, ctx, isDrawing = false;
+
+        window.onload = () => {
+            renderGrid();
+            renderRowSelect();
+            initCanvas();
+            updateNavUI();
+            updateStreakHeader();
+            document.getElementById('type-input').addEventListener('keypress', (e) => { if (e.key === 'Enter') submitType(); });
+        };
+
+        function setSystem(sys) {
+            currentSystem = sys;
+            document.getElementById('btn-hira').classList.toggle('btn-active', sys === 'hira');
+            document.getElementById('btn-kata').classList.toggle('btn-active', sys === 'kata');
+            renderGrid();
+            renderRowSelect();
+        }
+
+        function renderRowSelect() {
+            const container = document.getElementById('row-select-container');
+            container.innerHTML = '';
+            Object.keys(KANA_DATA).forEach(row => {
+                const btn = document.createElement('button');
+                btn.className = "quick-btn px-4 py-2 bg-white rounded-full text-[10px] font-bold shadow-sm";
+                btn.textContent = `${row}-Row`;
+                btn.id = `qsel-${row}`;
+                btn.onclick = () => toggleRowSelection(row);
+                container.appendChild(btn);
+            });
+            updateRowSelectUI();
+        }
+
+        function toggleRowSelection(row) {
+            const rowItems = KANA_DATA[row][currentSystem];
+            let allInRowSelected = true;
+            rowItems.forEach((item, i) => {
+                if (item && !selectedIndices.has(`${currentSystem}-${row}-${i}`)) allInRowSelected = false;
+            });
+            rowItems.forEach((item, i) => {
+                if (!item) return;
+                const key = `${currentSystem}-${row}-${i}`;
+                if (allInRowSelected) selectedIndices.delete(key);
+                else selectedIndices.add(key);
+            });
+            renderGrid();
+            updateRowSelectUI();
+        }
+
+        function updateRowSelectUI() {
+            Object.keys(KANA_DATA).forEach(row => {
+                const btn = document.getElementById(`qsel-${row}`);
+                if (!btn) return;
+                const items = KANA_DATA[row][currentSystem];
+                let count = 0, total = 0;
+                items.forEach((it, i) => { if(it){ total++; if(selectedIndices.has(`${currentSystem}-${row}-${i}`)) count++; } });
+                btn.classList.toggle('active', count > 0 && count === total);
+            });
+        }
+
+        function selectAll(val) {
+            Object.keys(KANA_DATA).forEach(row => {
+                KANA_DATA[row][currentSystem].forEach((it, i) => {
+                    if(it){
+                        const key = `${currentSystem}-${row}-${i}`;
+                        if(val) selectedIndices.add(key); else selectedIndices.delete(key);
+                    }
+                });
+            });
+            renderGrid();
+            updateRowSelectUI();
+        }
+
+        function renderGrid() {
+            const container = document.getElementById('organized-rows');
+            container.innerHTML = '';
+            Object.keys(KANA_DATA).forEach(rowKey => {
+                const rowDiv = document.createElement('div');
+                rowDiv.className = "grid grid-cols-6 gap-1.5 items-center";
+                const label = document.createElement('div');
+                label.className = "text-[10px] font-black text-slate-300 text-center uppercase";
+                label.textContent = rowKey;
+                rowDiv.appendChild(label);
+
+                KANA_DATA[rowKey][currentSystem].forEach((item, i) => {
+                    if (!item) {
+                        rowDiv.appendChild(document.createElement('div'));
+                        return;
+                    }
+                    const key = `${currentSystem}-${rowKey}-${i}`;
+                    const card = document.createElement('div');
+                    card.className = `char-card ${selectedIndices.has(key) ? 'char-selected' : ''}`;
+                    card.innerHTML = `<span class="font-bold text-sm">${item[0]}</span>`;
+                    card.onclick = () => {
+                        if (selectedIndices.has(key)) selectedIndices.delete(key);
+                        else selectedIndices.add(key);
+                        card.classList.toggle('char-selected');
+                        updateRowSelectUI();
+                    };
+                    rowDiv.appendChild(card);
+                });
+                container.appendChild(rowDiv);
+            });
+        }
+
+        function startQuiz(type, poolOverride = null) {
+            let pool = poolOverride || [];
+            if (!poolOverride) {
+                selectedIndices.forEach(key => {
+                    const [sys, row, idx] = key.split('-');
+                    const data = KANA_DATA[row][sys][idx];
+                    pool.push({ char: data[0], romaji: data[1], row, sys });
+                });
+            }
+            if (pool.length === 0) { showToast("Select characters first!"); return; }
+
+            lastQuizItems = JSON.parse(JSON.stringify(pool));
+            quizState = { type, items: pool.sort(() => Math.random() - 0.5), index: 0, correct: [], wrong: [], rowsTested: new Set(pool.map(p => `${p.sys}_row_${p.row}`)) };
+            changeView('quiz');
+            document.getElementById('quiz-progress-wrap').classList.remove('hidden');
+            showQuestion();
+        }
+
+        function showQuestion() {
+            const current = quizState.items[quizState.index];
+            document.getElementById('quiz-progress-bar').style.width = `${(quizState.index / quizState.items.length) * 100}%`;
+            
+            document.querySelectorAll('#view-quiz [id^="ui-"]').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`ui-${quizState.type}`).classList.remove('hidden');
+
+            if (quizState.type === 'write') {
+                document.getElementById('q-prompt').textContent = current.romaji;
+                document.getElementById('q-sub').textContent = 'DRAW CHARACTER';
+                setTimeout(resizeCanvas, 50); clearCanvas();
+            } else {
+                document.getElementById('q-prompt').textContent = current.char;
+                document.getElementById('q-sub').textContent = quizState.type === 'type' ? 'TYPE ROMAJI' : 'CHOOSE SOUND';
+                if (quizState.type === 'type') { 
+                    const ti = document.getElementById('type-input'); ti.value = ''; setTimeout(() => ti.focus(), 150); 
+                }
+            }
+
+            if (quizState.type === 'choice') {
+                const container = document.getElementById('ui-choice'); container.innerHTML = '';
+                let choices = [current.romaji];
+                let all = []; Object.values(KANA_DATA).forEach(r => r.hira.forEach(i => i && all.push(i[1])));
+                while (choices.length < 4) {
+                    let r = all[Math.floor(Math.random() * all.length)];
+                    if (!choices.includes(r)) choices.push(r);
+                }
+                choices.sort(() => Math.random() - 0.5).forEach(c => {
+                    const b = document.createElement('button');
+                    b.className = "py-6 bg-white border border-slate-200 rounded-2xl font-bold text-xl shadow-sm active:scale-95 transition-all";
+                    b.textContent = c; b.onclick = () => validateAnswer(c === current.romaji);
+                    container.appendChild(b);
+                });
+            }
+        }
+
+        function validateAnswer(isCorrect) {
+            const current = quizState.items[quizState.index];
+            document.getElementById(`ui-${quizState.type}`).classList.add('hidden');
+            document.getElementById('ui-feedback').classList.remove('hidden');
+            const msg = document.getElementById('feedback-msg');
+
+            if (isCorrect) {
+                quizState.correct.push(current);
+                if (current.sys === 'hira') stats.totalHira++; else stats.totalKata++;
+                if (quizState.type === 'write') stats.totalWritten++;
+                stats.currentStreak++;
+                if (stats.currentStreak > stats.maxStreak) stats.maxStreak = stats.currentStreak;
+                msg.textContent = "✨ Correct!";
+                msg.className = "text-center py-6 rounded-2xl font-bold text-xl bg-emerald-50 text-emerald-600 border border-emerald-100";
+                document.getElementById('reveal-container').classList.add('hidden');
+                autoNextTimeout = setTimeout(() => nextQuestion(), 800);
+            } else {
+                quizState.wrong.push(current);
+                stats.currentStreak = 0;
+                msg.textContent = "❌ Not Quite";
+                msg.className = "text-center py-6 rounded-2xl font-bold text-xl bg-rose-50 text-rose-600 border border-rose-100";
+                if (quizState.type !== 'write') {
+                    document.getElementById('reveal-container').classList.remove('hidden');
+                    document.getElementById('answer-val').textContent = current.romaji;
+                }
+            }
+            updateStreakHeader(); checkBadges(); saveStats();
+        }
+
+        function nextQuestion() {
+            quizState.index++;
+            if (quizState.index < quizState.items.length) showQuestion();
+            else finishQuiz();
+        }
+
+        function finishQuiz() {
+            if (quizState.wrong.length === 0) {
+                quizState.rowsTested.forEach(rowKey => stats.rowMastery[rowKey] = true);
+                if(quizState.items.length >= 46) {
+                   if(quizState.items[0].sys === 'hira') stats.rowMastery['hira_all'] = true;
+                   else stats.rowMastery['kata_all'] = true;
+                }
+            }
+            checkBadges(); saveStats();
+            changeView('results');
+            const pct = Math.round((quizState.correct.length / quizState.items.length) * 100);
+            document.getElementById('res-score').textContent = pct + "%";
+            document.getElementById('res-correct').textContent = quizState.correct.length;
+            document.getElementById('res-wrong').textContent = quizState.wrong.length;
+            document.getElementById('btn-retry-wrong').classList.toggle('hidden', quizState.wrong.length === 0);
+        }
+
+        function retryMistakes() { startQuiz(quizState.type, JSON.parse(JSON.stringify(quizState.wrong))); }
+        function retryAll() { startQuiz(quizState.type, JSON.parse(JSON.stringify(lastQuizItems))); }
+
+        function checkBadges() {
+            BADGE_DEFS.forEach(b => {
+                if (stats.unlockedBadges.includes(b.id)) return;
+                let val = 0;
+                if (b.cat === 'streak') val = stats.maxStreak;
+                else if (b.cat === 'accuracy') {
+                    if (b.id.includes('h100')) val = stats.totalHira;
+                    else if (b.id.includes('k100')) val = stats.totalKata;
+                }
+                else if (b.cat === 'writing') val = stats.totalWritten;
+                else if (b.cat === 'mastery') {
+                    const key = b.id.replace('a_', '').replace('e_', '');
+                    val = stats.rowMastery[key] ? 1 : 0;
+                }
+                if (val >= b.target) {
+                    stats.unlockedBadges.push(b.id);
+                    showToast(`🏆 New Badge: ${b.name}!`);
+                }
+            });
+        }
+
+        function renderBadges() {
+            const container = document.getElementById('badge-list');
+            container.innerHTML = '';
+            
+            const filtered = BADGE_DEFS.filter(b => {
+                const unlocked = stats.unlockedBadges.includes(b.id);
+                const statusMatch = currentBadgeTab === 'achieved' ? unlocked : !unlocked;
+                const tierMatch = currentTierFilter === 'all' || b.tier === currentTierFilter;
+                const catMatch = currentCatFilter === 'all' || b.cat === currentCatFilter;
+                return statusMatch && tierMatch && catMatch;
+            });
+
+            if(filtered.length === 0) {
+                container.innerHTML = `<div class="text-center py-20 text-slate-400 text-xs font-bold">No badges found in this category</div>`;
+                return;
+            }
+
+            filtered.forEach(b => {
+                let cur = 0;
+                if (b.cat === 'streak') cur = stats.maxStreak;
+                else if (b.cat === 'accuracy') cur = b.id.includes('h100') ? stats.totalHira : stats.totalKata;
+                else if (b.cat === 'writing') cur = stats.totalWritten;
+                else if (b.cat === 'mastery') cur = stats.rowMastery[b.id.replace('a_', '').replace('e_', '')] ? 1 : 0;
+
+                const progress = Math.min(100, (cur / b.target) * 100);
+                const card = document.createElement('div');
+                card.className = `p-4 bg-white rounded-2xl border border-slate-100 shadow-sm tier-${b.tier} ${b.tier === 'elite' && currentBadgeTab === 'achieved' ? 'elite-glow' : ''}`;
+                card.innerHTML = `
+                    <div class="flex justify-between items-start mb-2">
+                        <div>
+                            <h3 class="font-bold text-sm">${b.name}</h3>
+                            <p class="text-[10px] text-slate-400 font-medium">${b.desc}</p>
+                        </div>
+                        <span class="text-[8px] font-black uppercase text-slate-300 px-2 py-0.5 bg-slate-50 rounded-full">${b.cat}</span>
+                    </div>
+                    ${currentBadgeTab === 'locked' ? `
+                        <div class="space-y-1 mt-3">
+                            <div class="flex justify-between text-[8px] font-black text-slate-400">
+                                <span>PROGRESS</span>
+                                <span>${cur} / ${b.target}</span>
+                            </div>
+                            <div class="progress-mini"><div class="h-full bg-indigo-500" style="width: ${progress}%"></div></div>
+                        </div>
+                    ` : ''}
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function setBadgeTab(t) {
+            currentBadgeTab = t;
+            document.getElementById('badge-tab-achieved').classList.toggle('btn-active', t === 'achieved');
+            document.getElementById('badge-tab-locked').classList.toggle('btn-active', t === 'locked');
+            renderBadges();
+        }
+
+        function setBadgeFilter(type, val) {
+            if (type === 'tier') {
+                currentTierFilter = val;
+                document.querySelectorAll('[id^="bf-tier-"]').forEach(b => b.classList.remove('active'));
+                document.getElementById(`bf-tier-${val}`).classList.add('active');
+            } else {
+                currentCatFilter = val;
+                document.querySelectorAll('[id^="bf-cat-"]').forEach(b => b.classList.remove('active'));
+                document.getElementById(`bf-cat-${val}`).classList.add('active');
+            }
+            renderBadges();
+        }
+
+        function changeView(view) {
+            document.querySelectorAll('main > div').forEach(d => d.classList.add('hidden'));
+            document.getElementById(`view-${view}`).classList.remove('hidden');
+            document.getElementById('quiz-progress-wrap').classList.add('hidden');
+            currentView = view; updateNavUI();
+            if (view === 'badges') renderBadges();
+        }
+
+        function updateNavUI() {
+            ['study', 'badges'].forEach(v => {
+                const btn = document.getElementById(`nav-${v}`);
+                if(btn) {
+                    btn.classList.toggle('text-indigo-600', currentView === v);
+                    btn.classList.toggle('bg-indigo-50', currentView === v);
+                }
+            });
+        }
+
+        function updateStreakHeader() { document.getElementById('streak-display').textContent = `🔥 ${stats.currentStreak}`; }
+        function saveStats() { localStorage.setItem('kana_master_v6', JSON.stringify(stats)); }
+        function showToast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.style.opacity = 1; setTimeout(() => t.style.opacity = 0, 3000); }
+
+        function showWriteVerification() {
+            const current = quizState.items[quizState.index];
+            document.getElementById('ui-write').classList.add('hidden');
+            document.getElementById('ui-write-verify').classList.remove('hidden');
+            const pCanvas = document.getElementById('preview-canvas-copy');
+            pCanvas.width = 100; pCanvas.height = 100;
+            pCanvas.getContext('2d').drawImage(canvas, 0, 0, canvas.width, canvas.height, 0, 0, 100, 100);
+            document.getElementById('write-answer-char').textContent = current.char;
+        }
+
+        function submitManualResult(isCorrect) {
+            document.getElementById('ui-write-verify').classList.add('hidden');
+            validateAnswer(isCorrect);
+        }
+
+        function submitType() {
+            const current = quizState.items[quizState.index];
+            const val = document.getElementById('type-input').value.trim().toLowerCase();
+            if (val) validateAnswer(val === current.romaji);
+        }
+
+        function initCanvas() {
+            canvas = document.getElementById('write-canvas'); ctx = canvas.getContext('2d');
+            const getPos = (e) => {
+                const rect = canvas.getBoundingClientRect();
+                const cx = e.touches ? e.touches[0].clientX : e.clientX;
+                const cy = e.touches ? e.touches[0].clientY : e.clientY;
+                return { x: (cx - rect.left) * (canvas.width / rect.width), y: (cy - rect.top) * (canvas.height / rect.height) };
+            };
+            const start = (e) => { isDrawing = true; ctx.beginPath(); const p = getPos(e); ctx.moveTo(p.x, p.y); e.preventDefault(); };
+            const move = (e) => { if (!isDrawing) return; const p = getPos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); e.preventDefault(); };
+            const stop = () => { isDrawing = false; ctx.closePath(); };
+            canvas.addEventListener('mousedown', start); canvas.addEventListener('mousemove', move); window.addEventListener('mouseup', stop);
+            canvas.addEventListener('touchstart', start, {passive: false}); canvas.addEventListener('touchmove', move, {passive: false}); canvas.addEventListener('touchend', stop);
+        }
+
+        function resizeCanvas() {
+            const size = canvas.clientWidth; if (size === 0) return;
+            canvas.width = size; canvas.height = size; ctx.lineWidth = 14; ctx.lineCap = 'round'; ctx.strokeStyle = '#1e293b';
+        }
+        function clearCanvas() { ctx.clearRect(0, 0, canvas.width, canvas.height); }
+    </script>
+</body>
+</html>
+
